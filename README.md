@@ -29,7 +29,7 @@ A scheduled daily like task that earns magicubes (2 points per like, 10 likes/da
 - Ships a built-in **model availability probe**: on a configurable interval (default 14 days) it checks whether the ModelScope models you added are still servable; the card offers a **Probe now** button, groups results by the model's task category, and shows a **red warning** when any model has been removed. The probe is read-only — it **never modifies** your model configuration.
 - Shows per-day results (liked / failed / skipped) on the component card; the run record lives in volatile config fields and survives restarts.
 
-This component is the **plugin implementation** of the standalone Python project `modelscope-magicube` (same daily-like workflow); the plugin version runs inside DSH Desktop with **no Python required**.
+This component is the **plugin implementation** of the standalone Python script kept in this repository under [`magicube-py/`](magicube-py/README.md) (same daily-like workflow, merged from the retired `ORIOW/modelscope-magicube` repo); the plugin version runs inside DSH Desktop with **no Python required**.
 
 ## How it works
 
@@ -94,6 +94,7 @@ Policy: **token first, cookie fallback**. If a token is configured it is used fi
 | `lib/client.js` | Client half: registers the model-row badge and the two plugin configure cards. |
 | `lib/magicube.js` | Host half of the daily-magicubes component: scheduler, like task, RPC. |
 | `magicube/` | Daily-magicubes component resources: locale (`meta.title`/`meta.description`) and icon. |
+| `magicube-py/` | Standalone Python daily-like script (merged from `ORIOW/modelscope-magicube`; usable without DSH). |
 | `locale/` | Display metadata (title/description) in English and Chinese. |
 | `icon.svg` | Plugin icon. |
 

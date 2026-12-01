@@ -29,7 +29,7 @@
 - 内置**模型可用性探测**：按可配置间隔（默认 14 天）核对「已添加的 ModelScope 模型」是否仍可推理；组件卡可**立即探测**，结果按模型任务分类分组展示，有模型下架时给出**红色警示**。探测只读——**绝不修改**你的模型配置。
 - 组件卡展示每日结果（成功/失败/跳过）；运行记录存放在 volatile 配置字段，重启不丢。
 
-本组件是独立 Python 项目 `modelscope-magicube` 的**插件实现**（同一套每日点赞流程）；插件版直接跑在 DSH Desktop 里，**无需 Python**。
+本组件是独立 Python 脚本的**插件实现**（同一套每日点赞流程，脚本现收录于本仓库 [`magicube-py/`](magicube-py/README.md)，由已退役的 `ORIOW/modelscope-magicube` 仓库合并而来）；插件版直接跑在 DSH Desktop 里，**无需 Python**。
 
 ## 工作原理
 
@@ -94,6 +94,7 @@ ModelScope 使用会话 Cookie 鉴权，而宿主侧插件无法读取浏览器�
 | `lib/client.js` | 客户端半身：注册模型行徽章与两张插件配置卡。 |
 | `lib/magicube.js` | 每日互动组件宿主半身：调度、点赞任务、RPC。 |
 | `magicube/` | 每日互动组件资源：locale（`meta.title`/`meta.description`）与图标。 |
+| `magicube-py/` | 独立 Python 每日点赞脚本（由 `ORIOW/modelscope-magicube` 合并而来，可脱离 DSH 使用）。 |
 | `locale/` | 显示元数据（标题/描述），中英双语。 |
 | `icon.svg` | 插件图标。 |
 

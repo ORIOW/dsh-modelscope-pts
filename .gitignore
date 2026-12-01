@@ -10,8 +10,15 @@ unused/
 unused-outdir/
 *.log
 
-# 独立 Python 版（有自己的 GitHub 仓库 ORIOW/modelscope-magicube，不并入本仓库）
+# 原独立 Python 版仓库 ORIOW/modelscope-magicube 已退役（2026-12-01），内容并入本仓库 magicube-py/（入库跟踪）；本地克隆目录继续忽略
 modelscope-magicube/
+
+# Python 脚本运行产物（凭证与本地状态绝不入库）
+magicube-py/ms_cookie.txt
+magicube-py/ms_like_state.json
+magicube-py/ms_like_state.json.tmp
+magicube-py/__pycache__/
+magicube-py/*.py[cod]
 
 # 依赖与构建产物（发布 tgz 例外：入库供直接下载）
 node_modules/
