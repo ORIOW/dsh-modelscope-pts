@@ -8,6 +8,7 @@ tasks/
 scratch/
 unused/
 unused-outdir/
+pastes/
 *.log
 
 # 原独立 Python 版仓库 ORIOW/modelscope-magicube 已退役（2026-12-01），内容并入本仓库 magicube-py/（入库跟踪）；本地克隆目录继续忽略
