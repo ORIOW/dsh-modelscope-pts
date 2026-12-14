@@ -1,6 +1,9 @@
 # 本地调研、开发留存与临时产物（不纳入版本控制）
 tmp/
-scripts/
+scripts/*
+!scripts/smoke-host.mjs
+!scripts/smoke-client.mjs
+!scripts/smoke-magicube.mjs
 docs/
 tasks/
 .dsh/
