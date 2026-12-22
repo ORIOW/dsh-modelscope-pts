@@ -92,6 +92,77 @@ check("exports shape", typeof mod.apply === "function" && Array.isArray(mod.inje
   check("cookie import: non-string -> empty", nonString.cookieHeader === "" && nonString.names.length === 0, nonString);
   const httpOnlyWww = mod.parseNetscapeCookies(`#HttpOnly_www.modelscope.cn\tTRUE\t/\tTRUE\t${future}\tm_session_id\tv`, { domain: "modelscope.cn", now });
   check("cookie import: #HttpOnly_www.modelscope.cn accepted", httpOnlyWww.cookieHeader === "m_session_id=v", httpOnlyWww);
+
+  // Minor#2：解析器边界（CRLF、value 含 tab、空 value、空白 name、小写 httponly、混合大小写域名）
+  const crlf = mod.parseNetscapeCookies(
+    `# Netscape HTTP Cookie File\r\n#HttpOnly_.modelscope.cn\tTRUE\t/\tTRUE\t${future}\tm_session_id\tv1\r\n.modelscope.cn\tTRUE\t/\tFALSE\t${future}\tcsrf_token\tv2\r\n`,
+    { domain: "modelscope.cn", now },
+  );
+  check(
+    "cookie import: CRLF line endings parsed",
+    crlf.cookieHeader === "m_session_id=v1; csrf_token=v2" && crlf.names.join(",") === "m_session_id,csrf_token",
+    crlf,
+  );
+  const tabValue = mod.parseNetscapeCookies(`.modelscope.cn\tTRUE\t/\tFALSE\t0\tm_session_id\ta\tb`, { domain: "modelscope.cn", now });
+  check(
+    "cookie import: value containing tab preserved",
+    tabValue.cookieHeader === "m_session_id=a\tb" && tabValue.names[0] === "m_session_id",
+    tabValue,
+  );
+  const emptyValue = mod.parseNetscapeCookies(`.modelscope.cn\tTRUE\t/\tFALSE\t0\tempty_cookie\t`, { domain: "modelscope.cn", now });
+  check(
+    "cookie import: empty value preserved",
+    emptyValue.cookieHeader === "empty_cookie=" && emptyValue.names.join(",") === "empty_cookie",
+    emptyValue,
+  );
+  const blankName = mod.parseNetscapeCookies(`.modelscope.cn\tTRUE\t/\tFALSE\t0\t   \tvalue`, { domain: "modelscope.cn", now });
+  check("cookie import: blank name skipped", blankName.cookieHeader === "" && blankName.names.length === 0, blankName);
+  const lowerHttpOnly = mod.parseNetscapeCookies(`#httponly_.modelscope.cn\tTRUE\t/\tTRUE\t${future}\tm_session_id\tv`, { domain: "modelscope.cn", now });
+  check("cookie import: lowercase #httponly_ accepted", lowerHttpOnly.cookieHeader === "m_session_id=v", lowerHttpOnly);
+  const mixedDomain = mod.parseNetscapeCookies(
+    `.ModelScope.CN\tTRUE\t/\tFALSE\t${future}\tcsrf_token\tv\nWWW.ModelScope.CN\tTRUE\t/\tFALSE\t${future}\tm_session_id\tv2`,
+    { domain: "modelscope.cn", now },
+  );
+  check(
+    "cookie import: mixed-case domains normalized",
+    mixedDomain.cookieHeader === "csrf_token=v; m_session_id=v2" && mixedDomain.names.join(",") === "csrf_token,m_session_id",
+    mixedDomain,
+  );
+
+  // Minor#1：完整 JSON 信封（含 rpcId/token/转义/UTF-8）对 65,536 字节上限的边界
+  const baseBytes = mod.saveCredentialsBodyBytes("", "");
+  const exactCookie = "a".repeat(65536 - baseBytes);
+  check(
+    "cookie import: save body boundary 65536 accepted / 65537 rejected",
+    mod.saveCredentialsBodyBytes("", exactCookie) === 65536 && mod.saveCredentialsBodyBytes("", exactCookie + "a") === 65537,
+    { baseBytes, at: mod.saveCredentialsBodyBytes("", exactCookie), over: mod.saveCredentialsBodyBytes("", exactCookie + "a") },
+  );
+  check(
+    "cookie import: token counts toward save body limit",
+    mod.saveCredentialsBodyBytes("tok", exactCookie) > 65536,
+    mod.saveCredentialsBodyBytes("tok", exactCookie),
+  );
+  const escaped = '"'.repeat(40000);
+  check(
+    "cookie import: JSON escaping inflation counted",
+    escaped.length < 65536 && mod.saveCredentialsBodyBytes("", escaped) > 65536,
+    { chars: escaped.length, bytes: mod.saveCredentialsBodyBytes("", escaped) },
+  );
+  const unicode = "中".repeat(22000);
+  check(
+    "cookie import: UTF-8 byte length counted",
+    unicode.length < 65536 && mod.saveCredentialsBodyBytes("", unicode) > 65536,
+    { chars: unicode.length, bytes: mod.saveCredentialsBodyBytes("", unicode) },
+  );
+  const huge = mod.parseNetscapeCookies(
+    `.modelscope.cn\tTRUE\t/\tFALSE\t0\tm_session_id\t${"a".repeat(70000)}`,
+    { domain: "modelscope.cn", now },
+  );
+  check(
+    "cookie import: oversized parsed cookie rejected by body check",
+    huge.names.length === 1 && mod.saveCredentialsBodyBytes("", huge.cookieHeader) > 65536,
+    { len: huge.cookieHeader.length, bytes: mod.saveCredentialsBodyBytes("", huge.cookieHeader) },
+  );
 }
 //#endregion
 
