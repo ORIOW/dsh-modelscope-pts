@@ -48,6 +48,53 @@ const mod = captured.factory((id) => {
 check("exports shape", typeof mod.apply === "function" && Array.isArray(mod.inject) && mod.inject.join() === "slots,connection" && mod.name === "dsh-modelscope-pts", { inject: mod.inject, name: mod.name });
 //#endregion
 
+//#region cookies.txt 导入解析（b-1 MVP）
+{
+  const now = Date.UTC(2026, 11, 20, 0, 0, 0);
+  const future = Math.floor(now / 1000) + 3600;
+  const past = Math.floor(now / 1000) - 3600;
+  const sample = [
+    "# Netscape HTTP Cookie File",
+    "# This is a comment",
+    `#HttpOnly_.modelscope.cn\tTRUE\t/\tTRUE\t${future}\tm_session_id\tsecret-session`,
+    `.modelscope.cn\tTRUE\t/\tFALSE\t${future}\tcsrf_token\tsecret-csrf`,
+    `www.modelscope.cn\tFALSE\t/\tFALSE\t0\tsession_only\tkeep-me`,
+    `.example.com\tTRUE\t/\tFALSE\t${future}\tother\tshould-not-appear`,
+    `evilmodelscope.cn\tTRUE\t/\tFALSE\t${future}\tevil\tshould-not-appear`,
+    `modelscope.cn.evil.com\tTRUE\t/\tFALSE\t${future}\tsub\tshould-not-appear`,
+    `.modelscope.cn\tTRUE\t/\tFALSE\t${past}\texpired\told`,
+    "broken line without tabs",
+  ].join("\n");
+  const parsed = mod.parseNetscapeCookies(sample, { domain: "modelscope.cn", now });
+  check(
+    "cookie import: #HttpOnly_ + allowed domains parsed",
+    parsed.cookieHeader === "m_session_id=secret-session; csrf_token=secret-csrf; session_only=keep-me",
+    parsed.cookieHeader,
+  );
+  check(
+    "cookie import: names only (no values)",
+    parsed.names.join(",") === "m_session_id,csrf_token,session_only" && !parsed.names.join(",").includes("secret"),
+    parsed.names,
+  );
+  check(
+    "cookie import: multi-domain filtered",
+    !parsed.cookieHeader.includes("other=") && !parsed.cookieHeader.includes("evil=") && !parsed.cookieHeader.includes("sub="),
+    parsed.cookieHeader,
+  );
+  check("cookie import: expired skipped", !parsed.cookieHeader.includes("expired="), parsed.cookieHeader);
+  const empty = mod.parseNetscapeCookies("", { domain: "modelscope.cn", now });
+  check("cookie import: empty file -> empty", empty.cookieHeader === "" && empty.names.length === 0, empty);
+  const broken = mod.parseNetscapeCookies("not a cookie file\n# comment\nonly\tthree\tcols", { domain: "modelscope.cn", now });
+  check("cookie import: damaged file -> empty", broken.cookieHeader === "" && broken.names.length === 0, broken);
+  const noMs = mod.parseNetscapeCookies(`.example.com\tTRUE\t/\tFALSE\t${future}\tother\tv`, { domain: "modelscope.cn", now });
+  check("cookie import: no modelscope cookie -> empty", noMs.cookieHeader === "" && noMs.names.length === 0, noMs);
+  const nonString = mod.parseNetscapeCookies(null, { domain: "modelscope.cn", now });
+  check("cookie import: non-string -> empty", nonString.cookieHeader === "" && nonString.names.length === 0, nonString);
+  const httpOnlyWww = mod.parseNetscapeCookies(`#HttpOnly_www.modelscope.cn\tTRUE\t/\tTRUE\t${future}\tm_session_id\tv`, { domain: "modelscope.cn", now });
+  check("cookie import: #HttpOnly_www.modelscope.cn accepted", httpOnlyWww.cookieHeader === "m_session_id=v", httpOnlyWww);
+}
+//#endregion
+
 //#region apply：两个挂载点 + 共享 store
 const registrations = [];
 const ctx = {
@@ -173,6 +220,7 @@ function stringifyTree(el) {
   const text = stringifyTree(page);
   check("page: balance panel present", text.includes("可用") && text.includes("265"), null);
   check("page: credential form present", text.includes("访问令牌") && text.includes("会话 Cookie") && text.includes("保存凭据") && text.includes("清除已存凭据"), null);
+  check("page: cookies.txt import control present", text.includes("导入 cookies.txt") && text.includes('"type":"file"') && text.includes('"accept":".txt,text/plain"'), null);
   check("page: inputs are password type (no secret echo)", (text.match(/"type":"password"/g) ?? []).length === 2, null);
   check("page: credential status booleans only", text.includes("访问令牌：已配置") && text.includes("会话 Cookie：未配置"), null);
   const hidden = { ...SNAPSHOT_OK, config: { pollMs: 60_000, showInModelSelector: true, showInPluginRow: false } };
