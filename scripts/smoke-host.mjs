@@ -39,9 +39,9 @@ writeFileSync(
 );
 
 try {
-  const { apply, CHANNEL } = await import('../lib/index.js');
+  const { apply, CHANNEL, Config } = await import('../lib/index.js');
   const { mountRpcChannel } = await import('../lib/rpc.js');
-  await runChecks(apply, CHANNEL, mountRpcChannel);
+  await runChecks(apply, CHANNEL, mountRpcChannel, Config);
 } finally {
   rmSync(STUB_ROOT, { recursive: true, force: true });
   // 我们只清理自己创建的目录；若原本就有 node_modules 则保留原样。
@@ -50,7 +50,8 @@ try {
   }
 }
 
-async function runChecks(apply, CHANNEL, mountRpcChannel) {
+async function runChecks(apply, CHANNEL, mountRpcChannel, Config) {
+  check('Config showBalanceInSettings/showMagicubeInSettings default true', Config.fields?.showBalanceInSettings?.defaultValue === true && Config.fields?.showMagicubeInSettings?.defaultValue === true, Config.fields && { showBalanceInSettings: Config.fields.showBalanceInSettings, showMagicubeInSettings: Config.fields.showMagicubeInSettings });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const failures = [];
 function check(label, condition, detail) {
@@ -68,6 +69,15 @@ const registeredRoutes = [];
 // 0.3.0 契约：宿主准入后传 Peer，插件不得再调用任何准入 API。
 // 两个方法都装 spy；admit 一旦被调用就直接炸，避免静默回归。
 const connectionCalls = { admit: 0, requestRejection: 0 };
+const configWrites = [];
+const fakeConfigEditor = {
+  async edit(entry, fn) {
+    const current = configWrites.length > 0 ? configWrites[configWrites.length - 1].next : {};
+    const next = await fn(current);
+    configWrites.push({ entry, next });
+    return next;
+  },
+};
 const connection = {
   admit() {
     connectionCalls.admit += 1;
@@ -79,6 +89,10 @@ const connection = {
   },
 };
 const ctx = {
+  fiber: { entry: { id: 'modelscope-pts' } },
+  get(key) {
+    return key === 'configEditor' ? fakeConfigEditor : undefined;
+  },
   inject(deps, cb) {
     // 组合期模拟：connection/webServer 直接在位（真实宿主是延迟就绪）。
     cb({
@@ -281,7 +295,13 @@ async function rpcCall(method, payload, options = {}) {
   const status = await rpcCall('getCredentialStatus', {});
   check('status booleans', status.result?.value?.hasToken === false && status.result?.value?.hasCookie === true, status.result);
   const cfg = await rpcCall('getConfig', {});
-  check('getConfig payload', cfg.result?.value?.pollMs === 60_000 && cfg.result?.value?.showInModelSelector === true && cfg.result?.value?.showInPluginRow === true, cfg.result);
+  check('getConfig payload', cfg.result?.value?.pollMs === 60_000 && cfg.result?.value?.showInModelSelector === true && cfg.result?.value?.showInPluginRow === true && cfg.result?.value?.showBalanceInSettings === true && cfg.result?.value?.showMagicubeInSettings === true, cfg.result);
+  const saved = await rpcCall('saveSettings', { showBalanceInSettings: false });
+  check('saveSettings: persists showBalanceInSettings=false', saved.result?.ok === true && saved.result?.value?.showBalanceInSettings === false && saved.result?.value?.showMagicubeInSettings === true && configWrites.length === 1 && configWrites[0].next.showBalanceInSettings === false && configWrites[0].next.showMagicubeInSettings === true, { saved: saved.result, configWrites });
+  const savedMagic = await rpcCall('saveSettings', { showMagicubeInSettings: false });
+  check('saveSettings: persists showMagicubeInSettings=false', savedMagic.result?.ok === true && savedMagic.result?.value?.showMagicubeInSettings === false && configWrites.length === 2 && configWrites[1].next.showMagicubeInSettings === false, { savedMagic: savedMagic.result, configWrites });
+  const badSetting = await rpcCall('saveSettings', { showBalanceInSettings: 'no' });
+  check('saveSettings: rejects non-boolean switch', badSetting.result?.ok === false, badSetting.result);
   // 有效 Cookie 在位：余额应恢复成功且无错误。
   const bal = await rpcCall('fetchBalance', {});
   check('cookie-good path restores balance', bal.result?.value?.ok === true && bal.result?.value?.available === 265 && bal.result?.value?.error === null, bal.result?.value);

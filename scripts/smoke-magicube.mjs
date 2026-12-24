@@ -290,6 +290,8 @@ function makeConfig({
   openBrowser = false,
   openUrl = '',
   popupNotify = true,
+  showMagicubeInSettings = true,
+  showBalanceInSettings = true,
   probeIntervalDays = DEFAULT_PROBE_INTERVAL_DAYS,
   lastRunDate = '',
   lastRunSummary = '',
@@ -308,6 +310,8 @@ function makeConfig({
     openBrowser,
     openUrl,
     popupNotify,
+    showMagicubeInSettings,
+    showBalanceInSettings,
     probeIntervalDays,
     lastRunDate: { get: () => vol.lastRunDate },
     lastRunSummary: { get: () => vol.lastRunSummary },
@@ -485,6 +489,7 @@ const SUMMARY_KEYS = ['date', 'ok', 'trigger', 'wanted', 'likedCount', 'failedCo
   check('Config openBrowser/openUrl/probeIntervalDays exist', ['openBrowser', 'openUrl', 'probeIntervalDays'].every((k) => cfg.fields[k] !== undefined), Object.keys(cfg.fields));
   check('Config openBrowser default true (production default)', cfg.fields.openBrowser.defaultValue === true, cfg.fields.openBrowser);
   check('Config probeIntervalDays default 14 (production default)', cfg.fields.probeIntervalDays.defaultValue === DEFAULT_PROBE_INTERVAL_DAYS, cfg.fields.probeIntervalDays);
+  check('Config showMagicubeInSettings/showBalanceInSettings default true', cfg.fields.showMagicubeInSettings?.defaultValue === true && cfg.fields.showBalanceInSettings?.defaultValue === true, { showMagicubeInSettings: cfg.fields.showMagicubeInSettings, showBalanceInSettings: cfg.fields.showBalanceInSettings });
   check('Config lastBrowserOpenDate/lastProbeDate/lastProbeSummary declared volatile', ['lastBrowserOpenDate', 'lastProbeDate', 'lastProbeSummary'].every((k) => cfg.fields[k].volatileMark === true), null);
 }
 //#endregion
@@ -1383,22 +1388,24 @@ const PROBE_DETAIL_OK = { status: 200, json: { Code: 200, Success: true, Data: {
   allDisposers.push(...bundle4.disposers);
   const st4 = (await rpc4('getStatus', {})).result?.value;
   check('P4: getStatus.popupNotify defaults true', st4?.popupNotify === true, st4);
-  const sv = await rpc4('saveSettings', { dailyTime: '09:30', likeCount: 10, popupNotify: false });
-  check('P4: saveSettings accepts popupNotify', sv.result?.ok === true, sv);
+  check('P4: getStatus settings switches default true', st4?.showMagicubeInSettings === true && st4?.showBalanceInSettings === true, st4);
+  const sv = await rpc4('saveSettings', { dailyTime: '09:30', likeCount: 10, popupNotify: false, showMagicubeInSettings: false });
+  check('P4: saveSettings accepts popupNotify/showMagicubeInSettings', sv.result?.ok === true && sv.result?.value?.showMagicubeInSettings === false && sv.result?.value?.showBalanceInSettings === true, sv);
   const lastWrite4 = editor4.state.writes[editor4.state.writes.length - 1];
-  check('P4: popupNotify persisted to row config', lastWrite4 !== undefined && lastWrite4.next.popupNotify === false, lastWrite4 && lastWrite4.next);
+  check('P4: popupNotify persisted to row config', lastWrite4 !== undefined && lastWrite4.next.popupNotify === false && lastWrite4.next.showMagicubeInSettings === false, lastWrite4 && lastWrite4.next);
   // 生产语义：普通字段编辑会重启插件并以新 config 重跑 apply。冒烟里用「按已持久化
   // 的行配置重新装配」模拟重启后的 getStatus。
   const editor4b = makeEditor(editor4.state.current, volatileSync({ lastRunDate: '', lastRunSummary: '', lastBrowserOpenDate: '', lastProbeDate: TODAY, lastProbeSummary: '' }));
   const bundle4b = makeCtx({ credentials: credentialsWithCookie(), editor: editor4b });
   const rpc4b = assemble({
     ctxBundle: bundle4b,
-    config: makeConfig({ dailyTime: '09:30', likeCount: 10, openBrowser: true, popupNotify: editor4.state.current.popupNotify === false ? false : true, state: { lastRunDate: '', lastRunSummary: '', lastBrowserOpenDate: '', lastProbeDate: TODAY, lastProbeSummary: '' } }),
+    config: makeConfig({ dailyTime: '09:30', likeCount: 10, openBrowser: true, popupNotify: editor4.state.current.popupNotify === false ? false : true, showMagicubeInSettings: editor4.state.current.showMagicubeInSettings === false ? false : true, state: { lastRunDate: '', lastRunSummary: '', lastBrowserOpenDate: '', lastProbeDate: TODAY, lastProbeSummary: '' } }),
     deps: { fetchImpl: upstream4.fetchImpl, random: () => 0.5, now: clockAt(9, 30), configEditor: editor4b },
   });
   allDisposers.push(...bundle4b.disposers);
   const st4b = (await rpc4b('getStatus', {})).result?.value;
   check('P4: getStatus reflects popupNotify=false after restart-like reassembly', st4b?.popupNotify === false, st4b);
+  check('P4: getStatus reflects showMagicubeInSettings=false after restart-like reassembly', st4b?.showMagicubeInSettings === false, st4b);
 }
 //#endregion
 

@@ -168,6 +168,7 @@ check("exports shape", typeof mod.apply === "function" && Array.isArray(mod.inje
 
 //#region apply：两个挂载点 + 共享 store
 const registrations = [];
+const activeRegistrations = new Set();
 const ctx = {
   connection: { rpc: undefined },
   slots: {
@@ -176,29 +177,40 @@ const ctx = {
       registrations.push({ slot, disposer });
     },
     register(spec, component) {
-      registrations.push({ spec, component });
-      return () => {};
+      const entry = { spec, component, disposed: false };
+      registrations.push(entry);
+      activeRegistrations.add(entry);
+      return () => {
+        if (entry.disposed) return;
+        entry.disposed = true;
+        activeRegistrations.delete(entry);
+      };
     },
   },
 };
 mod.apply(ctx);
 const specs = registrations.filter((r) => r.spec !== undefined);
-check("three registrations (row card ×2 keys + model label)", specs.length === 3, specs.map((s) => s.spec.name ?? s.spec.key));
+check("four registrations (row card ×2 keys + settings section + model label)", specs.length === 4, specs.map((s) => s.spec.name ?? s.spec.key));
 const rowSpec = specs.find((s) => s.spec.name === "plugins.row.config" && s.spec.key === "dsh-modelscope-pts#modelscope-pts");
 const magicubeSpec = specs.find((s) => s.spec.name === "plugins.row.config" && s.spec.key === "dsh-modelscope-pts#modelscope-magicube");
 const labelSpec = specs.find((s) => s.spec.name === "conversation.input.model.label");
+const settingsSpec = specs.find((s) => s.spec.name === "settings.section");
 check("row config key = NS#rowId", rowSpec !== undefined, rowSpec && rowSpec.spec);
 check("magicube row config key = NS#magicubeRowId", magicubeSpec !== undefined, magicubeSpec && magicubeSpec.spec);
 check("model label priority = -1", labelSpec !== undefined && labelSpec.spec.priority === -1 && labelSpec.spec.id === "dsh-modelscope-pts.modelrow", labelSpec && labelSpec.spec);
 const injectedA = rowSpec.spec.inject();
 const injectedB = labelSpec.spec.inject();
 const injectedM = magicubeSpec.spec.inject();
+const injectedS = settingsSpec.spec.inject();
 check("same store instance shared (balance card + badge)", injectedA.store !== undefined && injectedA.store === injectedB.store, null);
 check("magicube store independent from balance store", injectedM.store !== undefined && injectedM.store !== injectedA.store, null);
-check("components registered", typeof rowSpec.component === "function" && typeof labelSpec.component === "function" && typeof magicubeSpec.component === "function", null);
+check("settings section registration", settingsSpec !== undefined && settingsSpec.spec.id === "modelscope-pts" && settingsSpec.spec.order === 90 && settingsSpec.spec.label === "ModelScope_pts", settingsSpec && settingsSpec.spec);
+check("settings section injects both stores", injectedS.store === injectedA.store && injectedS.magicubeStore === injectedM.store, null);
+check("components registered", typeof rowSpec.component === "function" && typeof labelSpec.component === "function" && typeof magicubeSpec.component === "function" && typeof settingsSpec.component === "function", null);
 const PtsCard = rowSpec.component;
 const ModelRowBadge = labelSpec.component;
 const MagicubeCard = magicubeSpec.component;
+const SettingsSection = settingsSpec.component;
 //#endregion
 
 //#region 测试用 store / snapshot
@@ -284,6 +296,17 @@ function expand(el) {
 function stringifyTree(el) {
   return JSON.stringify(expand(el), (key, value) => (typeof value === "function" ? undefined : value));
 }
+function collectInputs(el, out = []) {
+  if (el === null || el === undefined || typeof el !== "object") return out;
+  if (Array.isArray(el)) {
+    for (const child of el) collectInputs(child, out);
+    return out;
+  }
+  if (typeof el.type === "function") return collectInputs(el.type(el.props ?? {}), out);
+  if (el.type === "input" && el.props !== null && typeof el.props === "object") out.push(el);
+  if (Array.isArray(el.children)) for (const child of el.children) collectInputs(child, out);
+  return out;
+}
 {
   const summary = PtsCard({ store: fakeStore(SNAPSHOT_OK), view: "summary" });
   check("summary: one-line balance", summary.children[0].includes("魔粒 265 · 更新于"), summary.children);
@@ -300,7 +323,237 @@ function stringifyTree(el) {
   const hiddenPage = PtsCard({ store: fakeStore(hidden), view: "page" });
   const hiddenText = stringifyTree(hiddenPage);
   check("page with display off: credential form still present", hiddenText.includes("保存凭据") && hiddenText.includes("showInPluginRow"), null);
+  check("page: balance settings display toggle present", text.includes("在 DSH 设置页显示 ModelScope 魔粒余额"), null);
+  const credentialsOnlyText = stringifyTree(PtsCard({ store: fakeStore(SNAPSHOT_OK), view: "page", credentialsOnly: true }));
+  check("page credentialsOnly: keeps cookie import, hides balance toggle", credentialsOnlyText.includes("导入 cookies.txt") && !credentialsOnlyText.includes("在 DSH 设置页显示 ModelScope 魔粒余额"), null);
 }
+
+//#region DSH 设置页分节（settings.section）基础用例
+{
+  const SETTINGS_BALANCE_CONFIG = {
+    pollMs: 60_000,
+    showInModelSelector: true,
+    showInPluginRow: true,
+    showBalanceInSettings: true,
+    showMagicubeInSettings: true,
+  };
+  const SETTINGS_MAGICUBE_STATUS = {
+    hasCookie: true,
+    hasToken: false,
+    dailyTime: "09:30",
+    likeCount: 10,
+    todayDone: false,
+    lastRunDate: "",
+    lastRun: null,
+    running: false,
+    openBrowser: false,
+    openUrl: "",
+    popupNotify: true,
+    showMagicubeInSettings: true,
+    showBalanceInSettings: true,
+    probe: { intervalDays: 14, lastProbeDate: "", lastProbe: null, probing: false, missingCount: 0 },
+  };
+  const balanceOn = fakeStore({ ...SNAPSHOT_OK, config: SETTINGS_BALANCE_CONFIG });
+  const magicOn = fakeStore({ loaded: true, error: null, status: SETTINGS_MAGICUBE_STATUS });
+  const both = SettingsSection({ store: balanceOn, magicubeStore: magicOn });
+  const bothText = stringifyTree(both);
+  check("settings section: renders balance + interaction subsections", bothText.includes("ModelScope 魔粒余额") && bothText.includes("魔粒余额：可用 265") && bothText.includes("每日互动"), null);
+  check("settings section: balance credential management + cookie import", bothText.includes("导入 cookies.txt") && bothText.includes("保存凭据"), null);
+  check("settings section: interaction form + run now + last result line", bothText.includes("每日运行时间") && bothText.includes("立即运行") && bothText.includes("上次结果：暂无"), null);
+  check("settings section: hides plugin-page display toggles", !bothText.includes("在 DSH 设置页显示 ModelScope 魔粒余额") && !bothText.includes("在 DSH 设置页显示 ModelScope 每日互动"), null);
+  const balanceOff = fakeStore({ ...SNAPSHOT_OK, config: { ...SETTINGS_BALANCE_CONFIG, showBalanceInSettings: false } });
+  const balanceOffText = stringifyTree(SettingsSection({ store: balanceOff, magicubeStore: magicOn }));
+  check("settings section: balance off hides balance subsection", !balanceOffText.includes("ModelScope 魔粒余额") && balanceOffText.includes("每日互动"), null);
+  const magicOff = fakeStore({ loaded: true, error: null, status: { ...SETTINGS_MAGICUBE_STATUS, showMagicubeInSettings: false } });
+  const magicOffText = stringifyTree(SettingsSection({ store: balanceOn, magicubeStore: magicOff }));
+  check("settings section: magicube off hides interaction subsection", !magicOffText.includes("每日互动") && magicOffText.includes("ModelScope 魔粒余额"), null);
+  const bothOff = SettingsSection({ store: balanceOff, magicubeStore: magicOff });
+  const bothOffText = stringifyTree(bothOff);
+  check("settings section: defensive fallback never null when both off", bothOff !== null && bothOffText.includes("已在插件页关闭显示"), bothOff);
+  const magicFullText = stringifyTree(MagicubeCard({ store: magicOn, view: "page" }));
+  check("magicube page: settings display toggle present", magicFullText.includes("在 DSH 设置页显示 ModelScope 每日互动"), null);
+  const magicCompactText = stringifyTree(MagicubeCard({ store: magicOn, view: "page", compact: true }));
+  check("magicube compact: hides probe/rules/display toggle", !magicCompactText.includes("模型可用性探测") && !magicCompactText.includes("在 DSH 设置页显示 ModelScope 每日互动"), null);
+  const saveCalls = [];
+  const balanceStore = mod.createSnapshotStore({
+    call(channel, method, payload) {
+      saveCalls.push({ channel, method, payload });
+      if (method === "saveSettings") {
+        return Promise.resolve({ ok: true, value: { showBalanceInSettings: payload.showBalanceInSettings, showMagicubeInSettings: true } });
+      }
+      return Promise.resolve({ ok: true, value: { pollMs: 60_000 } });
+    },
+  });
+  const saveRes = await balanceStore.saveSettings(false);
+  check("balance store: saveSettings updates local config", saveRes.ok === true && saveCalls.some((c) => c.channel === "/dsh-modelscope-pts" && c.method === "saveSettings" && c.payload.showBalanceInSettings === false) && balanceStore.getSnapshot().config?.showBalanceInSettings === false, { saveRes, config: balanceStore.getSnapshot().config });
+  const magicSaveCalls = [];
+  const magicStore = mod.createMagicubeStore({
+    call(channel, method, payload) {
+      magicSaveCalls.push({ channel, method, payload });
+      if (method === "getStatus") {
+        return Promise.resolve({ ok: true, value: { ...SETTINGS_MAGICUBE_STATUS } });
+      }
+      if (method === "saveSettings") {
+        return Promise.resolve({ ok: true, value: { dailyTime: "09:30", likeCount: 10, openBrowser: false, openUrl: "", probeIntervalDays: 14, showMagicubeInSettings: payload.showMagicubeInSettings, showBalanceInSettings: true } });
+      }
+      return Promise.resolve({ ok: true, value: {} });
+    },
+  });
+  await magicStore.pull();
+  const magicSaveRes = await magicStore.saveSettings("09:30", 10, false, "", 14, false);
+  check("magicube store: saveSettings forwards showMagicubeInSettings and updates status", magicSaveRes.ok === true && magicSaveCalls.some((c) => c.method === "saveSettings" && c.payload.showMagicubeInSettings === false) && magicStore.getSnapshot().status?.showMagicubeInSettings === false, { magicSaveRes, status: magicStore.getSnapshot().status });
+
+  // 勾选即存：直接触发 checkbox onChange，确认走 store.saveSettings。
+  const balanceToggleCalls = [];
+  const balanceToggleStore = { ...fakeStore(SNAPSHOT_OK), saveSettings: async (checked) => { balanceToggleCalls.push(checked); return { ok: true }; } };
+  const balanceTogglePage = PtsCard({ store: balanceToggleStore, view: "page" });
+  const balanceCheckboxes = collectInputs(balanceTogglePage).filter((el) => el.props.type === "checkbox");
+  await balanceCheckboxes[0]?.props?.onChange?.({ target: { checked: false } });
+  check("balance page: display toggle saves immediately", balanceToggleCalls.length === 1 && balanceToggleCalls[0] === false, balanceToggleCalls);
+  const magicToggleCalls = [];
+  const magicToggleStore = { ...magicOn, saveSettings: async (...args) => { magicToggleCalls.push(args); return { ok: true }; } };
+  const magicTogglePage = MagicubeCard({ store: magicToggleStore, view: "page" });
+  const magicCheckboxes = collectInputs(magicTogglePage).filter((el) => el.props.type === "checkbox");
+  await magicCheckboxes[magicCheckboxes.length - 1]?.props?.onChange?.({ target: { checked: false } });
+  check("magicube page: display toggle saves immediately", magicToggleCalls.length === 1 && magicToggleCalls[0][5] === false, magicToggleCalls);
+}
+//#endregion
+
+//#region settings.section 动态注销 / 重新注册（双关时侧栏条目完全消失）
+{
+  const flush = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  const makeSettingsHarness = (initialShowBalance, initialShowMagicube) => {
+    let balanceConfig = {
+      pollMs: 60_000,
+      showInModelSelector: true,
+      showInPluginRow: true,
+      showBalanceInSettings: initialShowBalance,
+      showMagicubeInSettings: initialShowMagicube,
+    };
+    let magicubeStatus = {
+      hasCookie: true,
+      hasToken: false,
+      dailyTime: "09:30",
+      likeCount: 10,
+      todayDone: false,
+      lastRunDate: "",
+      lastRun: null,
+      running: false,
+      openBrowser: false,
+      openUrl: "",
+      popupNotify: true,
+      showMagicubeInSettings: initialShowMagicube,
+      showBalanceInSettings: initialShowBalance,
+      removedCount: 0,
+      unavailableCount: 0,
+      errorCount: 0,
+      total: 0,
+      availableCount: 0,
+      missingModels: [],
+      probe: { intervalDays: 14, lastProbeDate: "", lastProbe: null, probing: false, missingCount: 0 },
+    };
+    const rpc = {
+      call(channel, method, payload) {
+        if (channel === "/dsh-modelscope-pts") {
+          if (method === "getConfig") return Promise.resolve({ ok: true, value: { ...balanceConfig } });
+          if (method === "fetchBalance") {
+            return Promise.resolve({
+              ok: true,
+              value: { ok: true, available: 265, total: 265, frozen: 0, disabled: false, error: null, stale: false, ts: 1_700_000_000_000 },
+            });
+          }
+          if (method === "getCredentialStatus") return Promise.resolve({ ok: true, value: { hasToken: true, hasCookie: false } });
+          if (method === "saveSettings") {
+            if (typeof payload?.showBalanceInSettings === "boolean") balanceConfig = { ...balanceConfig, showBalanceInSettings: payload.showBalanceInSettings };
+            if (typeof payload?.showMagicubeInSettings === "boolean") balanceConfig = { ...balanceConfig, showMagicubeInSettings: payload.showMagicubeInSettings };
+            return Promise.resolve({ ok: true, value: { ...balanceConfig } });
+          }
+        } else if (channel === "/dsh-modelscope-pts-magicube") {
+          if (method === "getStatus") return Promise.resolve({ ok: true, value: { ...magicubeStatus } });
+          if (method === "saveSettings") {
+            if (typeof payload?.showMagicubeInSettings === "boolean") magicubeStatus = { ...magicubeStatus, showMagicubeInSettings: payload.showMagicubeInSettings };
+            if (typeof payload?.showBalanceInSettings === "boolean") magicubeStatus = { ...magicubeStatus, showBalanceInSettings: payload.showBalanceInSettings };
+            return Promise.resolve({ ok: true, value: { ...magicubeStatus } });
+          }
+        }
+        return Promise.resolve({ ok: true, value: {} });
+      },
+    };
+    const registrations = [];
+    const active = new Set();
+    let injectDispose = () => {};
+    const ctx = {
+      connection: { rpc },
+      effect(fn) {
+        const cleanup = fn();
+        return () => {
+          if (typeof cleanup === "function") cleanup();
+        };
+      },
+      slots: {
+        inject(slot, cb) {
+          const dispose = cb();
+          registrations.push({ slot, dispose });
+          if (slot === "settings.section") {
+            injectDispose = () => {
+              if (typeof dispose === "function") dispose();
+            };
+          }
+          return () => {
+            if (typeof dispose === "function") dispose();
+          };
+        },
+        register(spec, component) {
+          const entry = { spec, component, disposed: false };
+          registrations.push(entry);
+          active.add(entry);
+          return () => {
+            if (entry.disposed) return;
+            entry.disposed = true;
+            active.delete(entry);
+          };
+        },
+      },
+    };
+    const activeSettings = () => [...active].filter((entry) => entry.spec.name === "settings.section");
+    return { ctx, activeSettings, disposeInject: () => injectDispose() };
+  };
+
+  // 场景一：初始开启 -> 双关注销 -> 单开恢复 -> 幂等 -> 插件 dispose 清理
+  const h = makeSettingsHarness(true, true);
+  mod.apply(h.ctx);
+  await flush();
+  check("settings slot: registered when switches on", h.activeSettings().length === 1, h.activeSettings().length);
+  const firstEntry = h.activeSettings()[0];
+  const firstInjected = firstEntry.spec.inject();
+  const balanceStore = firstInjected.store;
+  const magicubeStore = firstInjected.magicubeStore;
+  await magicubeStore.saveSettings("09:30", 10, false, "", 14, false);
+  check("settings slot: single switch off keeps slot registered", h.activeSettings().length === 1 && h.activeSettings()[0] === firstEntry, h.activeSettings().length);
+  await balanceStore.saveSettings(false);
+  check("settings slot: both off unregisters slot (sidebar entry gone)", h.activeSettings().length === 0 && firstEntry.disposed === true, { active: h.activeSettings().length, disposed: firstEntry.disposed });
+  await magicubeStore.saveSettings("09:30", 10, false, "", 14, true);
+  const secondEntry = h.activeSettings()[0];
+  check("settings slot: single switch back on re-registers slot", h.activeSettings().length === 1 && secondEntry !== undefined && secondEntry !== firstEntry && secondEntry.disposed === false, { active: h.activeSettings().length });
+  await magicubeStore.saveSettings("09:30", 10, false, "", 14, true);
+  check("settings slot: repeated sync is idempotent (no duplicate registration)", h.activeSettings().length === 1 && h.activeSettings()[0] === secondEntry, h.activeSettings().length);
+  h.disposeInject();
+  h.disposeInject();
+  check("settings slot: plugin dispose unregisters active slot (idempotent)", h.activeSettings().length === 0 && secondEntry !== undefined && secondEntry.disposed === true, { active: h.activeSettings().length });
+  await magicubeStore.saveSettings("09:30", 10, false, "", 14, true);
+  check("settings slot: no re-register after plugin dispose", h.activeSettings().length === 0, h.activeSettings().length);
+
+  // 场景二：启动时双关（配置异步到达后注销）
+  const h2 = makeSettingsHarness(false, false);
+  mod.apply(h2.ctx);
+  await flush();
+  check("settings slot: boot with both off ends unregistered", h2.activeSettings().length === 0, h2.activeSettings().length);
+  h2.disposeInject();
+}
+//#endregion
 //#endregion
 
 //#region ptsBadgeView 派生
