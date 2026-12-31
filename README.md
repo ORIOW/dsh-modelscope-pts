@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-A DeepSeek Harness (DSH) Desktop plugin that shows your **ModelScope account's remaining magicubes (points) balance** in two places, updated in real time:
+A DeepSeek Harness (DSH) plugin that shows your **ModelScope account's remaining magicubes (points) balance** in two places, updated in real time:
 
 - the **model selector** — a chip next to each ModelScope model row (`魔粒 N`), with a **low-balance warning** badge when the balance runs short, and
 - the **plugin page** — a full balance panel plus credential management, under **Plugins → Installed → dsh-modelscope-pts → Configure**.
@@ -29,7 +29,7 @@ A scheduled daily like task that earns magicubes (2 points per like, 10 likes/da
 - Ships a built-in **model availability probe**: on a configurable interval (default 14 days) it checks whether the ModelScope models you added are still servable; the card offers a **Probe now** button, groups results by the model's task category, and shows a **red warning** when any model has been removed. The probe is read-only — it **never modifies** your model configuration.
 - Shows per-day results (liked / failed / skipped) on the component card; the run record lives in volatile config fields and survives restarts.
 
-This component is the **plugin implementation** of the standalone Python script kept in this repository under [`magicube-py/`](magicube-py/README.md) (same daily-like workflow, merged from the retired `ORIOW/modelscope-magicube` repo); the plugin version runs inside DSH Desktop with **no Python required**.
+This component is the **plugin implementation** of the standalone Python script kept in this repository under [`magicube-py/`](magicube-py/README.md) (same daily-like workflow, merged from the retired `ORIOW/modelscope-magicube` repo); the plugin version runs inside DeepSeek Harness with **no Python required**.
 
 ## How it works
 
@@ -100,7 +100,7 @@ Policy: **token first, cookie fallback**. If a token is configured it is used fi
 
 ## Installation
 
-Install through the Harness **Plugin Manager** — either from the DSH plugin marketplace entry for this repository, or as a local bundle tarball (`install_bundle`). The plugin targets DSH Desktop **0.14.0** and the `web` client platform.
+Install through the Harness **Plugin Manager** — either from the DSH plugin marketplace entry for this repository, or as a local bundle tarball (`install_bundle`). The plugin targets the `web` client platform; see [Version compatibility](#version-compatibility) for verified host versions.
 
 ### No manual YAML editing required
 
@@ -112,21 +112,21 @@ The plugin registers itself through the bundle patch that ships **inside the pac
 
 ### Prerequisites
 
-- A restart may be required around installation: if the profile has a pending, not-yet-applied generation update, Plugin Manager refuses to apply a new bundle until DSH Desktop has been restarted once. (General Plugin Manager behavior, not specific to this plugin.)
+- A restart may be required around installation: if the profile has a pending, not-yet-applied generation update, Plugin Manager refuses to apply a new bundle until DeepSeek Harness has been restarted once. (General Plugin Manager behavior, not specific to this plugin.)
 - The model-selector chip only appears next to models from the **ModelScope** provider (`provider.id === "modelscope"`). If your profile has no ModelScope provider configured, the plugin still works — the balance panel lives on its Configure page — there simply are no ModelScope model rows to decorate.
 
 ### First run
 
-1. Install the plugin, then restart DSH Desktop (or open a new session).
+1. Install the plugin, then restart DeepSeek Harness (or open a new session).
 2. Open **Plugins → Installed → dsh-modelscope-pts → Configure**.
 3. Enter a credential — an access token (`ms-…`, created under ModelScope → My Profile → Settings → Access Token) or a session cookie (copy the `Cookie:` header from a logged-in `www.modelscope.cn` request). The plugin uses token first and falls back to the cookie on an authentication error; see [Credentials](#credentials).
 4. Save. The balance panel and the model-selector chip refresh automatically (default interval 60 s, configurable).
 
 ## Version compatibility
 
-Verified against the following DSH Desktop versions (plugin v0.5.0):
+Verified against the following DeepSeek Harness versions (plugin v0.5.0):
 
-| DSH Desktop | Verified on | Result |
+| DeepSeek Harness | Verified on | Result |
 | --- | --- | --- |
 | 0.4.0-rc.1 | 2026-12-27 | Compatible — plugin contract surface unchanged (`webServer.register` routes/auth, slots register/dispose, `settings.section` slot, `credentials.modifyRecord`, cordis peer range); live 401 probe and all three smoke suites green |
 | 0.4.0-rc.2 | 2026-12-31 | Compatible — published packages byte-identical to rc.1 apart from version bumps; live probe (401/405) and all three smoke suites green |

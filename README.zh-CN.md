@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-一个 DeepSeek Harness（DSH）Desktop 插件，在两处实时显示你的 **ModelScope 账号剩余魔粒（积分）余额**：
+一个 DeepSeek Harness（DSH）插件，在两处实时显示你的 **ModelScope 账号剩余魔粒（积分）余额**：
 
 - **模型选择器**——每个 ModelScope 模型行旁的魔粒 chip（`魔粒 N`），余额不足时附带**低余额警告牌**；
 - **插件页**——完整余额面板与凭据管理，位于 **插件 → 已安装 → dsh-modelscope-pts → 配置**。
@@ -29,7 +29,7 @@
 - 内置**模型可用性探测**：按可配置间隔（默认 14 天）核对「已添加的 ModelScope 模型」是否仍可推理；组件卡可**立即探测**，结果按模型任务分类分组展示，有模型下架时给出**红色警示**。探测只读——**绝不修改**你的模型配置。
 - 组件卡展示每日结果（成功/失败/跳过）；运行记录存放在 volatile 配置字段，重启不丢。
 
-本组件是独立 Python 脚本的**插件实现**（同一套每日点赞流程，脚本现收录于本仓库 [`magicube-py/`](magicube-py/README.md)，由已退役的 `ORIOW/modelscope-magicube` 仓库合并而来）；插件版直接跑在 DSH Desktop 里，**无需 Python**。
+本组件是独立 Python 脚本的**插件实现**（同一套每日点赞流程，脚本现收录于本仓库 [`magicube-py/`](magicube-py/README.md)，由已退役的 `ORIOW/modelscope-magicube` 仓库合并而来）；插件版直接跑在 DeepSeek Harness 里，**无需 Python**。
 
 ## 工作原理
 
@@ -100,7 +100,7 @@ ModelScope 使用会话 Cookie 鉴权，而宿主侧插件无法读取浏览器�
 
 ## 安装
 
-通过 Harness **插件管理器**安装——可以从 DSH 插件市场里本仓库的条目安装，也可以作为本地 bundle tarball 安装（`install_bundle`）。插件面向 DSH Desktop **0.14.0** 与 `web` 客户端平台。
+通过 Harness **插件管理器**安装——可以从 DSH 插件市场里本仓库的条目安装，也可以作为本地 bundle tarball 安装（`install_bundle`）。插件面向 `web` 客户端平台；已验证的宿主版本见[版本兼容性](#版本兼容性)。
 
 ### 无需手改 YAML
 
@@ -112,21 +112,21 @@ ModelScope 使用会话 Cookie 鉴权，而宿主侧插件无法读取浏览器�
 
 ### 前置条件
 
-- 安装前后可能需要重启一次：若 profile 存在未落地的 pending generation 更新，插件管理器会拒绝应用新 bundle，直到 DSH Desktop 重启过一次。（这是插件管理器的通用行为，非本插件特有。）
+- 安装前后可能需要重启一次：若 profile 存在未落地的 pending generation 更新，插件管理器会拒绝应用新 bundle，直到 DeepSeek Harness 重启过一次。（这是插件管理器的通用行为，非本插件特有。）
 - 模型选择器的 chip 只出现在 **ModelScope** provider 的模型行旁（`provider.id === "modelscope"`）。若 profile 未配置 ModelScope provider，插件依然可用——余额面板在其配置页上——只是没有 ModelScope 模型行可装饰。
 
 ### 首次运行
 
-1. 安装插件，重启 DSH Desktop（或新开一个会话）。
+1. 安装插件，重启 DeepSeek Harness（或新开一个会话）。
 2. 打开 **插件 → 已安装 → dsh-modelscope-pts → 配置**。
 3. 填写凭据——访问令牌（`ms-…`）或会话 Cookie。插件令牌优先、鉴权失败时回退 Cookie，见[凭据](#凭据)。
 4. 保存。余额面板与模型选择器 chip 自动刷新（默认间隔 60 秒，可配置）。
 
 ## 版本兼容性
 
-已在以下 DSH Desktop 版本上验证（插件 v0.5.0）：
+已在以下 DeepSeek Harness 版本上验证（插件 v0.5.0）：
 
-| DSH Desktop | 验证日期 | 结论 |
+| DeepSeek Harness | 验证日期 | 结论 |
 | --- | --- | --- |
 | 0.4.0-rc.1 | 2026-12-27 | 兼容——插件契约面无变化（`webServer.register` 路由/准入、slots 注册与 disposer、`settings.section` 槽、`credentials.modifyRecord`、cordis peer 范围）；真机 401 探测与三套 smoke 全绿 |
 | 0.4.0-rc.2 | 2026-12-31 | 兼容——发布物与 rc.1 除版本号外逐字节一致；真机探测（401/405）与三套 smoke 全绿 |
