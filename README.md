@@ -122,6 +122,17 @@ The plugin registers itself through the bundle patch that ships **inside the pac
 3. Enter a credential — an access token (`ms-…`, created under ModelScope → My Profile → Settings → Access Token) or a session cookie (copy the `Cookie:` header from a logged-in `www.modelscope.cn` request). The plugin uses token first and falls back to the cookie on an authentication error; see [Credentials](#credentials).
 4. Save. The balance panel and the model-selector chip refresh automatically (default interval 60 s, configurable).
 
+## Version compatibility
+
+Verified against the following DSH Desktop versions (plugin v0.5.0):
+
+| DSH Desktop | Verified on | Result |
+| --- | --- | --- |
+| 0.4.0-rc.1 | 2026-12-27 | Compatible — plugin contract surface unchanged (`webServer.register` routes/auth, slots register/dispose, `settings.section` slot, `credentials.modifyRecord`, cordis peer range); live 401 probe and all three smoke suites green |
+| 0.4.0-rc.2 | 2026-12-31 | Compatible — published packages byte-identical to rc.1 apart from version bumps; live probe (401/405) and all three smoke suites green |
+
+After a host upgrade, re-run the three smoke suites (`scripts/smoke-host.mjs`, `scripts/smoke-client.mjs`, `scripts/smoke-magicube.mjs`) and probe `POST /dsh-modelscope-pts/fetchBalance` (expect `401` without credentials) to re-confirm compatibility.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

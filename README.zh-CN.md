@@ -122,6 +122,17 @@ ModelScope 使用会话 Cookie 鉴权，而宿主侧插件无法读取浏览器�
 3. 填写凭据——访问令牌（`ms-…`）或会话 Cookie。插件令牌优先、鉴权失败时回退 Cookie，见[凭据](#凭据)。
 4. 保存。余额面板与模型选择器 chip 自动刷新（默认间隔 60 秒，可配置）。
 
+## 版本兼容性
+
+已在以下 DSH Desktop 版本上验证（插件 v0.5.0）：
+
+| DSH Desktop | 验证日期 | 结论 |
+| --- | --- | --- |
+| 0.4.0-rc.1 | 2026-12-27 | 兼容——插件契约面无变化（`webServer.register` 路由/准入、slots 注册与 disposer、`settings.section` 槽、`credentials.modifyRecord`、cordis peer 范围）；真机 401 探测与三套 smoke 全绿 |
+| 0.4.0-rc.2 | 2026-12-31 | 兼容——发布物与 rc.1 除版本号外逐字节一致；真机探测（401/405）与三套 smoke 全绿 |
+
+宿主升级后可重跑三套 smoke（`scripts/smoke-host.mjs`、`scripts/smoke-client.mjs`、`scripts/smoke-magicube.mjs`）并探测 `POST /dsh-modelscope-pts/fetchBalance`（无凭据时期望 `401`）复核兼容性。
+
 ## 许可
 
 MIT — 见 [LICENSE](LICENSE)。
